@@ -1,0 +1,6 @@
+export { CustomersPage } from './CustomersPage'
+export { DashboardPage } from './DashboardPage'
+export { NotFoundPage } from './NotFoundPage'
+export { SettingsPage } from './SettingsPage'
+export { TransactionsPage } from './TransactionsPage'
+export { VoiceCounterPage } from './VoiceCounterPage'
