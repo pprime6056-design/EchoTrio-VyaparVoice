@@ -63,3 +63,18 @@ export interface PendingPaymentItem {
   dueStatus: DueStatus
   invoiceCount: number
 }
+
+export interface DashboardData {
+  summaryMetrics: SummaryMetric[]
+  performanceSeries: DailyPerformancePoint[]
+  recentTransactions: DashboardTransaction[]
+  pendingPayments: PendingPaymentItem[]
+}
+
+/**
+ * Async service boundary for read-only Dashboard data loading.
+ * Replace `demoDashboardService` with Dinesh's Supabase/backend implementation later.
+ */
+export interface DashboardService {
+  getDashboardData: (period: DashboardPeriod) => Promise<DashboardData>
+}

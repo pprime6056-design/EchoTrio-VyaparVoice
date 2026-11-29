@@ -1,13 +1,22 @@
-import { AudioWaveform, X } from 'lucide-react'
+import { AudioWaveform, LogOut, X } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { PRIMARY_NAV_ITEMS } from '../../data/navigation'
 
 export interface SidebarProps {
   isOpen: boolean
   onClose: () => void
+  sessionDisplayName?: string
+  onExitDemo: () => void
+  isExiting?: boolean
 }
 
-export function Sidebar({ isOpen, onClose }: SidebarProps) {
+export function Sidebar({
+  isOpen,
+  onClose,
+  sessionDisplayName = 'Anand (Demo)',
+  onExitDemo,
+  isExiting = false,
+}: SidebarProps) {
   return (
     <>
       {/* Mobile drawer backdrop */}
@@ -21,7 +30,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       <aside
         aria-label="Primary navigation"
-        className={`fixed inset-y-0 left-0 z-40 flex w-sidebar flex-col bg-navy-900 text-white transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-sidebar flex-col bg-navy-900 text-white transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -100,16 +109,30 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         {/* Footer Status */}
         <div className="border-t border-white/10 p-4">
-          <div className="rounded-lg bg-navy-800/80 px-3 py-2.5">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              <span className="text-xs font-medium text-white/90">
-                Foundation Ready
-              </span>
+          <div className="space-y-2.5 rounded-lg bg-navy-800/80 px-3 py-2.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="truncate text-xs font-medium text-white/95">
+                  {sessionDisplayName}
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-white/55">
+                Temporary in-memory demo session
+              </p>
             </div>
-            <p className="mt-1 text-[11px] text-white/55">
-              Voice-first ledger architecture
-            </p>
+            <button
+              type="button"
+              disabled={isExiting}
+              onClick={() => {
+                onClose()
+                onExitDemo()
+              }}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:pointer-events-none disabled:opacity-50"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Exit Demo</span>
+            </button>
           </div>
         </div>
       </aside>
