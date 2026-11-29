@@ -1,3 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/.env.*
+!supabase/.env.example
+dist/
+coverage/
 # Logs
 logs
 *.log
