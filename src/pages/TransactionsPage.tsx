@@ -33,17 +33,20 @@ export function TransactionsPage({
 
   // Use Supabase when a shop session exists.
   // Otherwise, fall back to demo data.
+  const supabaseShopId =
+    session?.mode === 'supabase' ? session.shopId : undefined
+
   const service = useMemo(() => {
     if (providedService) {
       return providedService
     }
 
-    if (session?.shopId && session.mode === 'supabase') {
-      return createSupabaseTransactionsHistoryService(session.shopId)
+    if (supabaseShopId) {
+      return createSupabaseTransactionsHistoryService(supabaseShopId)
     }
 
     return demoTransactionsService
-  }, [providedService, session?.shopId, session?.mode])
+  }, [providedService, supabaseShopId])
 
   const isDemoMode = service === demoTransactionsService
 

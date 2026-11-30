@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui'
@@ -7,7 +7,7 @@ import { AuthLayout } from '../layouts/AuthLayout'
 
 export function SignupPage() {
   useDocumentTitle('Create Account')
-  const { signUp, isBusy } = useAuth()
+  const { signUp, enterDemo, isBusy, isSupabaseConfigured } = useAuth()
   const navigate = useNavigate()
 
   const [displayName, setDisplayName] = useState('')
@@ -33,6 +33,12 @@ export function SignupPage() {
     }
   }
 
+  const handleDemo = async () => {
+    setError(null)
+    await enterDemo()
+    navigate('/', { replace: true })
+  }
+
   return (
     <AuthLayout>
       <Card className="overflow-hidden shadow-elevated">
@@ -42,6 +48,11 @@ export function SignupPage() {
           <CardDescription>Register your account and business workspace.</CardDescription>
         </CardHeader>
         <CardContent>
+          {!isSupabaseConfigured ? (
+            <p role="status" className="mb-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+              Supabase key not set — account sign-in is disabled. Use the demo workspace below to explore every feature with sample data.
+            </p>
+          ) : null}
           <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="signup-name" className="text-xs font-semibold">Your name</label>
@@ -61,10 +72,16 @@ export function SignupPage() {
             </div>
             {error ? <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">{error}</p> : null}
             {notice ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{notice}</p> : null}
-            <Button type="submit" disabled={isBusy} className="w-full">
+            <Button type="submit" disabled={isBusy || !isSupabaseConfigured} className="w-full">
               {isBusy ? 'Creating account...' : 'Create Account'}
             </Button>
           </form>
+          <div className="mt-4 space-y-2">
+            <Button type="button" variant="outline" className="w-full" onClick={() => void handleDemo()}>
+              Explore Demo Workspace
+            </Button>
+            <p className="text-center text-[11px] text-ink-secondary">No account or API keys needed. Demo data stays in your browser.</p>
+          </div>
           <p className="mt-5 border-t border-border pt-4 text-center text-xs text-ink-secondary">
             Already registered? <Link to="/login" className="font-semibold text-navy-900 underline">Sign in</Link>
           </p>

@@ -29,8 +29,25 @@ function normalizeText(text: string): string {
     .trim()
 }
 
+// Words that end a spoken customer name ("to Ramesh FOR 2500", "from Suresh THROUGH UPI").
+const NAME_STOP_WORDS = new Set([
+  'for', 'through', 'via', 'on', 'in', 'with', 'at', 'by', 'and', 'of',
+  'rupees', 'rupee', 'rs', 'inr', 'cash', 'upi', 'credit', 'udhar',
+  'today', 'yesterday', 'worth', 'paid', 'using',
+])
+
+function trimAtStopWord(raw: string): string {
+  const kept: string[] = []
+  for (const word of raw.trim().split(/\s+/)) {
+    const bare = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+    if (!bare || NAME_STOP_WORDS.has(bare) || /^[\d₹]/.test(word)) break
+    kept.push(word)
+  }
+  return kept.join(' ')
+}
+
 function cleanCustomerName(raw: string): string | null {
-  const cleaned = raw
+  const cleaned = trimAtStopWord(raw)
     .trim()
     .replace(/^[\s:,-]+|[\s:,.!?-]+$/g, '')
     .replace(/\s+/g, ' ')
@@ -255,6 +272,18 @@ function convertHindiDigits(text: string): string {
   )
 }
 
+const QUANTITY_UNITS =
+  'bags?|items?|boxes?|box|packets?|packs?|pieces?|pcs|units?|bottles?|kg|kgs|kilos?|litres?|liters?|ltrs?|dozens?|cartons?|sacks?|tins?|boris?|किलो|पैकेट|बोरी|डिब्बे'
+
+/** Reads "5 bags", "3 items", "4 boxes" etc. Defaults to 1 when no unit is spoken. */
+function extractQuantity(text: string): number {
+  const match = text.match(
+    new RegExp(String.raw`(\d+(?:\.\d+)?)\s*(?:${QUANTITY_UNITS})(?![\p{L}])`, 'iu'),
+  )
+  const quantity = match?.[1] ? Number(match[1]) : 1
+  return Number.isFinite(quantity) && quantity > 0 ? quantity : 1
+}
+
 function extractAmountsAndQuantity(text: string): {
   quantity: number
   unitPrice: number
@@ -278,9 +307,10 @@ function extractAmountsAndQuantity(text: string): {
     const amount = Number(amountMatch[1].replace(/,/g, ''))
 
     if (Number.isFinite(amount)) {
+      const quantity = extractQuantity(normalized)
       return {
-        quantity: 1,
-        unitPrice: amount,
+        quantity,
+        unitPrice: Math.round((amount / quantity) * 100) / 100,
         totalAmount: amount,
       }
     }

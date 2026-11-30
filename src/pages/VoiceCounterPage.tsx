@@ -343,22 +343,17 @@ export function VoiceCounterPage() {
   const handleConfirmTransaction = async () => {
     if (!draft || isSubmitting) return
 
-    if (!session?.shopId || session.mode !== 'supabase') {
-      setSubmissionError(
-        'Please sign in to your shop account before recording transactions.',
-      )
-      return
-    }
+    const liveShopId =
+      session?.mode === 'supabase' ? session.shopId : undefined
 
     setIsSubmitting(true)
     setSubmissionError(null)
 
     try {
-      const confirmation =
-        await recordSupabaseVoiceTransaction(
-          session.shopId,
-          draft,
-        )
+      // Signed-in shops save to Supabase; demo workspace records in memory.
+      const confirmation = liveShopId
+        ? await recordSupabaseVoiceTransaction(liveShopId, draft)
+        : await demoVoiceCounterService.submitDemoTransaction(draft)
 
       if (!isMountedRef.current) return
 
@@ -396,9 +391,11 @@ export function VoiceCounterPage() {
         title="Voice Counter"
         description="Speak naturally to create bills and record payments."
         badge={
-          <Badge variant="emerald">
-            LIVE DATABASE
-          </Badge>
+          session?.mode === 'supabase' ? (
+            <Badge variant="emerald">LIVE DATABASE</Badge>
+          ) : (
+            <Badge variant="amber">DEMO MODE</Badge>
+          )
         }
       />
 

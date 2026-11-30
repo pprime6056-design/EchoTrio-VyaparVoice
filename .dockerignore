@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.env
+.env.*
+!.env.example
+*.log
+coverage
+supabase/.temp
+supabase/.branches
+*-inspection.txt
+inspection-*.txt

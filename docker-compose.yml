@@ -1,0 +1,18 @@
+# Start the app with one command:   docker compose up --build
+# Then open:                        http://localhost:3000
+#
+# No .env file or API keys are required — the app starts in demo mode.
+# To enable real Supabase sign-in, copy .env.example to .env and fill in the values.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+    image: vyaparvoice-web
+    container_name: vyaparvoice
+    ports:
+      - "3000:3000"
+    restart: unless-stopped

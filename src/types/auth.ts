@@ -1,4 +1,4 @@
-﻿export type AuthProviderMode = 'demo' | 'supabase'
+export type AuthProviderMode = 'demo' | 'supabase'
 
 export interface AuthSession {
   mode: AuthProviderMode
@@ -20,6 +20,10 @@ export interface AuthContextValue {
   session: AuthSession | null
   isAuthenticated: boolean
   isBusy: boolean
+  /** False when Supabase env vars are missing; the app then runs in demo mode only. */
+  isSupabaseConfigured: boolean
+  /** Opens the in-memory demo workspace (no keys or backend required). */
+  enterDemo: () => Promise<void>
   signIn: (email: string, password: string) => Promise<void>
   signUp: (
     email: string,

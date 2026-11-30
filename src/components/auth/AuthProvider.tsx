@@ -1,8 +1,13 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { AuthContext } from '../../hooks/authContext'
-import { supabase } from '../../lib/supabase'
+import {
+  isSupabaseConfigured,
+  supabase,
+  SUPABASE_NOT_CONFIGURED_MESSAGE,
+} from '../../lib/supabase'
+import { demoAuthService } from '../../services/authService'
 import type { AuthContextValue, AuthSession } from '../../types'
 
 export interface AuthProviderProps {
@@ -17,10 +22,33 @@ function getDisplayName(user: User): string {
   return user.email ?? 'Shop Owner'
 }
 
+const DEMO_SESSION_KEY = 'vyaparvoice.demoSession'
+
+/** Restores the demo workspace across page refreshes in the same tab. */
+function readStoredDemoSession(): AuthSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(DEMO_SESSION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as AuthSession
+    return parsed?.mode === 'demo' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function storeDemoSession(value: AuthSession | null): void {
+  try {
+    if (value) window.sessionStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(value))
+    else window.sessionStorage.removeItem(DEMO_SESSION_KEY)
+  } catch {
+    // Storage may be blocked (private mode); demo still works for this page view.
+  }
+}
+
 export function AuthProvider({ children }: AuthProviderProps) {
   const [authUser, setAuthUser] = useState<User | null>(null)
-  const [session, setSession] = useState<AuthSession | null>(null)
-  const [isBusy, setIsBusy] = useState(true)
+  const [session, setSession] = useState<AuthSession | null>(readStoredDemoSession)
+  const [isBusy, setIsBusy] = useState(isSupabaseConfigured)
   const workspaceTasks = useRef(new Map<string, Promise<AuthSession>>())
 
   const loadWorkspace = useCallback(async (user: User): Promise<AuthSession> => {
@@ -91,6 +119,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [])
 
   useEffect(() => {
+    // No Supabase keys: skip auth listeners entirely and stay in demo-capable mode.
+    if (!isSupabaseConfigured) return
+
     let active = true
 
     const {
@@ -100,7 +131,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       const nextUser = nextSession?.user ?? null
       setAuthUser(nextUser)
       if (!nextUser) {
-        setSession(null)
+        // Keep an active demo workspace when no Supabase user is signed in.
+        setSession((current) => (current?.mode === 'demo' ? current : null))
         setIsBusy(false)
       } else {
         setIsBusy(true)
@@ -125,13 +157,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [])
 
   useEffect(() => {
-  if (!authUser) return
+    if (!authUser) return
 
-  let active = true
+    let active = true
 
     void loadWorkspace(authUser)
       .then((workspace) => {
-        if (active) setSession(workspace)
+        if (active) {
+          storeDemoSession(null)
+          setSession(workspace)
+        }
       })
       .catch((error: unknown) => {
         if (active) {
@@ -150,6 +185,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<void> => {
+      if (!isSupabaseConfigured) throw new Error(SUPABASE_NOT_CONFIGURED_MESSAGE)
       setIsBusy(true)
       try {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -180,6 +216,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       displayName: string,
       shopName: string,
     ): Promise<boolean> => {
+      if (!isSupabaseConfigured) throw new Error(SUPABASE_NOT_CONFIGURED_MESSAGE)
       setIsBusy(true)
       try {
         const { data, error } = await supabase.auth.signUp({
@@ -210,7 +247,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [loadWorkspace],
   )
 
+  const enterDemo = useCallback(async (): Promise<void> => {
+    const demoSession = await demoAuthService.enterDemoWorkspace()
+    storeDemoSession(demoSession)
+    setAuthUser(null)
+    setSession(demoSession)
+  }, [])
+
   const signOut = useCallback(async (): Promise<void> => {
+    if (!isSupabaseConfigured || session?.mode === 'demo') {
+      await demoAuthService.signOut()
+      storeDemoSession(null)
+      setSession(null)
+      setAuthUser(null)
+      return
+    }
     setIsBusy(true)
     try {
       const { error } = await supabase.auth.signOut()
@@ -220,18 +271,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } finally {
       setIsBusy(false)
     }
-  }, [])
+  }, [session?.mode])
 
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       isAuthenticated: session !== null,
       isBusy,
+      isSupabaseConfigured,
+      enterDemo,
       signIn,
       signUp,
       signOut,
     }),
-    [session, isBusy, signIn, signUp, signOut],
+    [session, isBusy, enterDemo, signIn, signUp, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
