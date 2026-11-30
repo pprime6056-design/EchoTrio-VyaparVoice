@@ -1,3 +1,4 @@
+
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -12,6 +13,8 @@ import {
   matchesTransactionPeriod,
   matchesTransactionSearch,
 } from '../services'
+import { useAuth } from '../hooks'
+import { createSupabaseTransactionsHistoryService } from '../services/supabaseTransactionsHistoryService'
 import type {
   TransactionDatePeriod,
   TransactionRecord,
@@ -24,8 +27,26 @@ export interface TransactionsPageProps {
 }
 
 export function TransactionsPage({
-  service = demoTransactionsService,
+  service: providedService,
 }: TransactionsPageProps) {
+  const { session } = useAuth()
+
+  // Use Supabase when a shop session exists.
+  // Otherwise, fall back to demo data.
+  const service = useMemo(() => {
+    if (providedService) {
+      return providedService
+    }
+
+    if (session?.shopId && session.mode === 'supabase') {
+      return createSupabaseTransactionsHistoryService(session.shopId)
+    }
+
+    return demoTransactionsService
+  }, [providedService, session?.shopId, session?.mode])
+
+  const isDemoMode = service === demoTransactionsService
+
   const [transactions, setTransactions] = useState<TransactionRecord[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -38,24 +59,32 @@ export function TransactionsPage({
 
   const isMountedRef = useRef(true)
 
+  // Mounted-state tracking
   useEffect(() => {
     isMountedRef.current = true
+
     return () => {
       isMountedRef.current = false
     }
   }, [])
 
+  // Load transactions whenever the active service changes
   useEffect(() => {
     let cancelled = false
 
     const loadInitialTransactions = async () => {
+      setIsLoading(true)
+      setLoadError(null)
+
       try {
         const loaded = await service.listTransactions()
+
         if (cancelled) return
+
         setTransactions(loaded)
-        setLoadError(null)
       } catch (error) {
         if (cancelled) return
+
         setLoadError(
           error instanceof Error
             ? error.message
@@ -75,16 +104,20 @@ export function TransactionsPage({
     }
   }, [service])
 
+  // Retry loading transactions
   const handleRetryLoad = async () => {
     setIsLoading(true)
     setLoadError(null)
 
     try {
       const loaded = await service.listTransactions()
+
       if (!isMountedRef.current) return
+
       setTransactions(loaded)
     } catch (error) {
       if (!isMountedRef.current) return
+
       setLoadError(
         error instanceof Error
           ? error.message
@@ -97,22 +130,26 @@ export function TransactionsPage({
     }
   }
 
+  // Apply selected period
   const periodRecords = useMemo(() => {
     return transactions.filter((record) =>
       matchesTransactionPeriod(record, selectedPeriod),
     )
   }, [transactions, selectedPeriod])
 
+  // Apply search
   const periodAndSearchRecords = useMemo(() => {
     return periodRecords.filter((record) =>
       matchesTransactionSearch(record, searchQuery),
     )
   }, [periodRecords, searchQuery])
 
+  // Calculate transaction type counts
   const typeCounts = useMemo(() => {
     return computeTransactionTypeCounts(periodAndSearchRecords)
   }, [periodAndSearchRecords])
 
+  // Apply all filters
   const filteredRecords = useMemo(() => {
     return filterTransactions(transactions, {
       searchQuery,
@@ -121,6 +158,7 @@ export function TransactionsPage({
     })
   }, [transactions, searchQuery, selectedPeriod, selectedType])
 
+  // Reset filters
   const handleResetFilters = () => {
     setSearchQuery('')
     setSelectedPeriod('all')
@@ -131,15 +169,25 @@ export function TransactionsPage({
     <div className="space-y-6">
       <PageHeader
         title="Transactions"
-        description="Review sales, credit sales, collections, and shop expenses (illustrative demo data)."
+        description={
+          isDemoMode
+            ? 'Review illustrative sales, credit sales, collections, and shop expenses.'
+            : 'Review your shop sales, credit sales, collections, and expenses.'
+        }
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="navy">Daybook</Badge>
-            <Badge variant="amber">Demo Mode</Badge>
+
+            {isDemoMode ? (
+              <Badge variant="amber">Demo Mode</Badge>
+            ) : (
+              <Badge variant="emerald">Live Database</Badge>
+            )}
           </div>
         }
       />
 
+      {/* Loading state */}
       {isLoading ? (
         <>
           <section aria-label="Loading transaction summary totals">
@@ -163,29 +211,38 @@ export function TransactionsPage({
                   className="h-7 w-7 animate-spin text-navy-700"
                   aria-hidden="true"
                 />
+
                 <p className="mt-3 text-sm font-semibold text-ink-primary">
                   Loading transaction history...
                 </p>
+
                 <p className="mt-1 text-xs text-ink-muted">
-                  Preparing illustrative daybook entries via TransactionsService.
+                  Fetching your shop transactions.
                 </p>
               </CardContent>
             </Card>
           </section>
         </>
       ) : loadError ? (
+        /* Error state */
         <section aria-label="Transactions load error">
           <Card className="border-rose-200">
             <CardContent className="flex flex-col items-center justify-center py-12 text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-700">
-                <AlertCircle className="h-5 w-5" aria-hidden="true" />
+                <AlertCircle
+                  className="h-5 w-5"
+                  aria-hidden="true"
+                />
               </div>
+
               <h2 className="mt-3 text-base font-semibold text-ink-primary">
                 Unable to load transactions
               </h2>
+
               <p className="mt-1 max-w-md text-xs text-ink-secondary">
                 {loadError}
               </p>
+
               <Button
                 type="button"
                 variant="outline"
@@ -201,6 +258,7 @@ export function TransactionsPage({
           </Card>
         </section>
       ) : (
+        /* Transaction data */
         <>
           <section aria-label="Transaction summary totals">
             <TransactionKpiCards

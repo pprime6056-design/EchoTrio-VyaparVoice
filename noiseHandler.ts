@@ -33,7 +33,7 @@ export function normalizeDigits(text: string): string {
  */
 export function normalizeTranscript(text: string): string {
   let out = text.normalize('NFC')
-  out = out.replace(/[\u200b\u200c\u200d\ufeff]/g, '')
+  out = out.replace(/(?:\u200b|\u200c|\u200d|\ufeff)/g, '')
   out = normalizeDigits(out)
   out = out.replace(/\b\d{1,3}(?:,\d{2,3})+(?:\.\d+)?\b/g, (match) => match.replaceAll(',', ''))
   out = out.replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'")

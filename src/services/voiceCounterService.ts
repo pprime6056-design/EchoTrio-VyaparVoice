@@ -1,3 +1,4 @@
+
 import { DEMO_VOICE_PRESETS } from '../data/voiceCounter.ts'
 import type {
   ConfirmedDemoTransaction,
@@ -10,187 +11,191 @@ import type {
 
 export const DEFAULT_FALLBACK_CUSTOMER = 'Walk-in customer'
 
-const NON_CUSTOMER_WORDS = new Set([
-  'cash',
-  'upi',
-  'bank',
-  'bank transfer',
-  'neft',
-  'imps',
-  'rtgs',
-  'card',
-  'credit',
-  'udhar',
-  'account',
-  'wallet',
-  'gpay',
-  'phonepe',
-  'paytm',
-  'cheque',
-  'counter',
-  'shop',
-  'store',
-  'today',
-  'yesterday',
-  'tomorrow',
-  'sale',
-  'purchase',
-  'payment',
-  'expense',
-  'transport',
-  'freight',
-  'rent',
-  'electricity',
-  'item',
-  'items',
-  'bag',
-  'bags',
-  'i',
-  'we',
-  'you',
-  'they',
-  'he',
-  'she',
-  'it',
-  'please',
-  'add',
-  'record',
-  'create',
-  'customer',
-  'party',
-  'walk-in customer',
-])
-
-const TRAILING_NOISE_WORDS = new Set([
-  'for',
-  'at',
-  'on',
-  'via',
-  'through',
-  'by',
-  'using',
-  'with',
-  'against',
-  'worth',
-  'of',
-  'in',
-  'today',
-  'yesterday',
-  'please',
-])
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
+const NAME_ALIASES: Record<string, string> = {
+  'जयंत': 'Jayanth',
+  'जयंथ': 'Jayanth',
+  'जायंत': 'Jayanth',
+  'जयन्त': 'Jayanth',
+  'jayant': 'Jayanth',
+  'jayanth': 'Jayanth',
 }
 
-function cleanNameCandidate(raw: string): string | null {
-  const words = raw
+function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[₹]/g, ' rupees ')
+    .replace(/[,\u0964।]/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^[:\-,\s]+|[,.;:!?'\s]+$/g, '')
-    .split(/\s+/)
-    .filter(Boolean)
+}
 
-  while (
-    words.length > 0 &&
-    TRAILING_NOISE_WORDS.has(words[words.length - 1].toLowerCase())
-  ) {
-    words.pop()
-  }
+function cleanCustomerName(raw: string): string | null {
+  const cleaned = raw
+    .trim()
+    .replace(/^[\s:,-]+|[\s:,.!?-]+$/g, '')
+    .replace(/\s+/g, ' ')
 
-  if (words.length === 0) return null
+  if (!cleaned) return null
 
-  const candidate = words.join(' ')
-  const lower = candidate.toLowerCase()
+  const alias = NAME_ALIASES[cleaned.toLowerCase()]
+  if (alias) return alias
 
-  if (/^\d/.test(candidate)) return null
-  if (/^(?:rs\.?|inr|rupees?)$/i.test(candidate)) return null
-  if (NON_CUSTOMER_WORDS.has(lower)) return null
-
-  // Preserve casing if the speaker/editor already provided mixed/upper case;
-  // capitalize lowercase names cleanly.
-  const hasUppercase = /[A-Z]/.test(candidate)
-  if (hasUppercase) {
-    return candidate
-  }
-
-  return words
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+  return cleaned
+    .split(' ')
+    .map((word) =>
+      word.length > 0
+        ? word.charAt(0).toUpperCase() + word.slice(1)
+        : word,
+    )
     .join(' ')
 }
 
-/**
- * Extracts a customer or party name from common merchant voice transcript patterns.
- * Falls back to "Walk-in customer" only when no customer name is explicitly present.
- */
+
 export function extractCustomerName(
   transcript: string,
 ): CustomerExtractionResult {
-  const normalized = transcript.trim()
-  if (!normalized) {
-    return { customerName: DEFAULT_FALLBACK_CUSTOMER, source: 'fallback' }
-  }
+  const text = transcript
+    .normalize('NFC')
+    .trim()
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .trim()
 
-  // 1. Explicit label: "customer: Ramesh", "party Ramesh"
-  const labelMatch = normalized.match(
-    /\b(?:customer|party)\s*(?::|-)?\s*([A-Za-z][A-Za-z0-9&.'-]*(?:\s+[A-Za-z0-9&.'-]+){0,3}?)(?=\s*(?:,|;|\.|\b(?:for|at|on|via|through|by|of|worth|paid|bought|purchased|\d)\b|$))/i,
-  )
-  if (labelMatch?.[1]) {
-    const cleaned = cleanNameCandidate(labelMatch[1])
-    if (cleaned) {
-      return { customerName: cleaned, source: 'label' }
+  if (!text) {
+    return {
+      customerName: DEFAULT_FALLBACK_CUSTOMER,
+      source: 'fallback',
     }
   }
 
-  // 2. Leading customer subject before action verb:
-  // e.g. "Ramesh purchased 3 items for 1200 rupees."
-  const subjectMatch = normalized.match(
-    /^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z0-9&.'-]+){0,3}?)\s+(?:purchased|bought|paid|sent|gave|ordered|took)\b/i,
+  // Match Devanagari letters AND combining marks.
+  // Example: "जयंत के नाम ₹500 उधर लिख दो"
+  const hindiNameMatch = text.match(
+    /^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,1})\s+(?:के\s+नाम|के\s+लिए|का\s+नाम)/u,
   )
-  if (subjectMatch?.[1]) {
-    const cleaned = cleanNameCandidate(subjectMatch[1])
-    if (cleaned) {
-      return { customerName: cleaned, source: 'subject' }
-    }
-  }
 
-  // 3. Preposition "to <Customer>" or "from <Customer>":
-  // e.g. "Sold 5 bags of rice to Ramesh for 2500 rupees on credit."
-  //      "Received 1500 rupees from Suresh through UPI."
-  //      "Credit sale to Mahesh for 3500 rupees."
-  const prepPattern =
-    /\b(?:to|from)\s+([A-Za-z][A-Za-z0-9&.'-]*(?:\s+[A-Za-z0-9&.'-]+){0,3}?)(?=\s*(?:,|;|\.|\b(?:for|at|on|via|through|by|using|with|against|worth|of|in|\d)\b|$))/gi
-  for (const match of normalized.matchAll(prepPattern)) {
-    if (match[1]) {
-      const cleaned = cleanNameCandidate(match[1])
-      if (cleaned) {
-        return { customerName: cleaned, source: 'preposition' }
+  if (hindiNameMatch?.[1]) {
+    const name = cleanCustomerName(hindiNameMatch[1])
+
+    if (name) {
+      return {
+        customerName: name,
+        source: 'label',
       }
     }
   }
 
-  // 4. Contextual "sale/bill/credit/payment for <Customer>":
-  // e.g. "Add a credit sale for Sharma Kirana Store, 10 bags..."
-  const contextForPattern =
-    /\b(?:sale|bill|invoice|order|entry|credit|payment|receipt|collection)\s+for\s+([A-Za-z][A-Za-z0-9&.'-]*(?:\s+[A-Za-z0-9&.'-]+){0,3}?)(?=\s*(?:,|;|\.|\b(?:at|on|via|through|by|of|worth|\d)\b|$))/gi
-  for (const match of normalized.matchAll(contextForPattern)) {
-    if (match[1]) {
-      const cleaned = cleanNameCandidate(match[1])
-      if (cleaned) {
-        return { customerName: cleaned, source: 'preposition' }
+  // Hinglish: "Jayanth ke naam..."
+  const hinglishNameMatch = text.match(
+    /^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,1})\s+(?:ke\s+naam|ka\s+naam|ko|ke\s+liye)/iu,
+  )
+
+  if (hinglishNameMatch?.[1]) {
+    const name = cleanCustomerName(hinglishNameMatch[1])
+
+    if (name) {
+      return {
+        customerName: name,
+        source: 'label',
       }
     }
   }
 
-  return { customerName: DEFAULT_FALLBACK_CUSTOMER, source: 'fallback' }
+  // Payment: "Jayanth ne 200 rupaye de diye"
+  const paymentNameMatch = text.match(
+    /^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,1})\s+(?:ने|ne)/iu,
+  )
+
+  if (paymentNameMatch?.[1]) {
+    const name = cleanCustomerName(paymentNameMatch[1])
+
+    if (name) {
+      return {
+        customerName: name,
+        source: 'subject',
+      }
+    }
+  }
+
+  // English customer label
+  const explicitCustomerMatch = text.match(
+    /\b(?:customer|party)\s*(?::|-)?\s*([A-Za-z][A-Za-z0-9&.'-]*(?:\s+[A-Za-z0-9&.'-]+){0,2})/i,
+  )
+
+  if (explicitCustomerMatch?.[1]) {
+    const name = cleanCustomerName(explicitCustomerMatch[1])
+
+    if (name) {
+      return {
+        customerName: name,
+        source: 'label',
+      }
+    }
+  }
+
+  // English: "Ramesh paid..." or "Ramesh bought..."
+  const englishSubjectMatch = text.match(
+    /^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z0-9&.'-]+){0,1}?)\s+(?:purchased|bought|paid|sent|gave|ordered|took)\b/i,
+  )
+
+  if (englishSubjectMatch?.[1]) {
+    const name = cleanCustomerName(englishSubjectMatch[1])
+
+    if (name) {
+      return {
+        customerName: name,
+        source: 'subject',
+      }
+    }
+  }
+
+  // English: "to Ramesh" / "from Suresh"
+  const prepositionMatch = text.match(
+    /\b(?:to|from)\s+([A-Za-z][A-Za-z0-9&.'-]*(?:\s+[A-Za-z0-9&.'-]+){0,2})/i,
+  )
+
+  if (prepositionMatch?.[1]) {
+    const name = cleanCustomerName(prepositionMatch[1])
+
+    if (name) {
+      return {
+        customerName: name,
+        source: 'preposition',
+      }
+    }
+  }
+
+  return {
+    customerName: DEFAULT_FALLBACK_CUSTOMER,
+    source: 'fallback',
+  }
+}
+
+
+function isCreditText(text: string): boolean {
+  const lower = normalizeText(text)
+
+  return (
+    /\b(credit|udhar|udh[aā]r|khata)\b/.test(lower) ||
+    /उधार|उधर|खाते|खाता|खातें/.test(text)
+  )
 }
 
 function detectPaymentMethod(text: string): VoicePaymentMethod {
-  const lower = text.toLowerCase()
-  if (/\b(upi|gpay|phonepe|paytm)\b/.test(lower)) return 'UPI'
-  if (/\b(bank|neft|imps|rtgs|transfer)\b/.test(lower)) return 'Bank Transfer'
-  if (/\b(credit|udhar|khata)\b/.test(lower)) return 'Credit'
+  const lower = normalizeText(text)
+
+  if (/\b(upi|gpay|phonepe|paytm)\b/.test(lower)) {
+    return 'UPI'
+  }
+
+  if (/\b(bank|neft|imps|rtgs|transfer)\b/.test(lower)) {
+    return 'Bank Transfer'
+  }
+
+  if (isCreditText(text)) {
+    return 'Credit'
+  }
+
   return 'Cash'
 }
 
@@ -198,27 +203,56 @@ function detectTransactionType(
   text: string,
   customerResult: CustomerExtractionResult,
 ): VoiceTransactionType {
-  const lower = text.toLowerCase()
-  if (/\b(received|collection|collected)\b/.test(lower)) {
+  const lower = normalizeText(text)
+
+  // Payment received
+  if (
+    /\b(received|collection|collected|payment received|paid back|repaid)\b/.test(
+      lower,
+    ) ||
+    /दे दिए|दे दिया|दिए|जमा कर|जमा किया|भुगतान मिला|पैसे दिए|रुपये दिए|वापस दे/.test(
+      text,
+    )
+  ) {
     return 'Payment Received'
   }
-  if (/\b(expense|freight|rent|electricity|transport|salary)\b/.test(lower)) {
+
+  // Expense
+  if (
+    /\b(expense|freight|rent|electricity|transport|salary|spent|cost)\b/.test(
+      lower,
+    ) ||
+    /खर्च|किराया|बिजली|वेतन|खरीद लिया|खरीदा/.test(text)
+  ) {
     return 'Expense'
   }
+
+  // Stock purchase
+  if (
+    /\b(purchase|restock|bought stock|purchased stock)\b/.test(lower) ||
+    /स्टॉक खरीदा|माल खरीदा|सामान खरीदा/.test(text)
+  ) {
+    return 'Purchase'
+  }
+
+  // Credit sale: Sale + Credit payment method
+  if (isCreditText(text)) {
+    return 'Sale'
+  }
+
   if (/\b(purchased|bought)\b/.test(lower)) {
-    // "<Customer> purchased 3 items..." represents a shop sale to that customer.
-    if (customerResult.source === 'subject') {
-      return 'Sale'
-    }
-    return 'Purchase'
+    return customerResult.source === 'subject' ? 'Sale' : 'Purchase'
   }
-  if (/\b(purchase|restock)\b/.test(lower)) {
-    return 'Purchase'
-  }
-  if (/\bpayment\b/.test(lower) && /\bfrom\b/.test(lower)) {
-    return 'Payment Received'
-  }
+
   return 'Sale'
+}
+
+function convertHindiDigits(text: string): string {
+  const hindiDigits = '०१२३४५६७८९'
+
+  return text.replace(/[०-९]/g, (digit) =>
+    String(hindiDigits.indexOf(digit)),
+  )
 }
 
 function extractAmountsAndQuantity(text: string): {
@@ -226,59 +260,43 @@ function extractAmountsAndQuantity(text: string): {
   unitPrice: number
   totalAmount: number
 } {
-  // Explicit unit price: "at 1,450 rupees per bag" / "at Rs 500 each"
-  const unitPriceMatch = text.match(
-    /\bat\s*(?:rs\.?|inr|₹)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:rupees?|rs\.?|inr)?(?:\s*(?:per|each|a)\b)?/i,
-  )
-  // Explicit total price: "for 2500 rupees" / "received 1500 rupees" / "of 3500 rupees"
-  const totalPriceMatch = text.match(
-    /\b(?:for|received|collected|paid|of|worth|total)\s*(?:rs\.?|inr|₹)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:rupees?|rs\.?|inr)?\b/i,
-  )
-  // Explicit quantity before item/unit
-  const qtyMatch = text.match(
-    /\b(\d+)\s+(?:bags?|boxes?|cartons?|items?|pieces?|pcs|kg|litres?|liters?|units?|packets?|bottles?|tins?)\b/i,
+  const normalized = convertHindiDigits(text)
+
+  // ₹500, Rs. 500, INR 500
+  const currencyAmountMatch = normalized.match(
+    /(?:₹|rs\.?|inr)\s*(\d[\d,]*(?:\.\d+)?)/i,
   )
 
-  const quantity = qtyMatch ? Math.max(1, Number(qtyMatch[1])) : 1
+  // 500 rupees, 500 रुपये, 500 रुपया
+  const rupeeWordMatch = normalized.match(
+    /(\d[\d,]*(?:\.\d+)?)\s*(?:rupees?|रुपये|रुपया|रू)/i,
+  )
 
-  if (unitPriceMatch?.[1]) {
-    const unitPrice = Number(unitPriceMatch[1].replaceAll(',', ''))
-    return {
-      quantity,
-      unitPrice,
-      totalAmount: Math.round(quantity * unitPrice),
+  const amountMatch = currencyAmountMatch ?? rupeeWordMatch
+
+  if (amountMatch?.[1]) {
+    const amount = Number(amountMatch[1].replace(/,/g, ''))
+
+    if (Number.isFinite(amount)) {
+      return {
+        quantity: 1,
+        unitPrice: amount,
+        totalAmount: amount,
+      }
     }
   }
 
-  if (totalPriceMatch?.[1]) {
-    const totalAmount = Number(totalPriceMatch[1].replaceAll(',', ''))
-    const unitPrice = quantity > 1 ? Math.round(totalAmount / quantity) : totalAmount
-    return {
-      quantity,
-      unitPrice,
-      totalAmount,
-    }
-  }
+  // Generic numeric fallback
+  const numbers = Array.from(
+    normalized.matchAll(/\b\d[\d,]*(?:\.\d+)?\b/g),
+  ).map((match) => Number(match[0].replace(/,/g, '')))
 
-  const numericTokens = Array.from(
-    text.matchAll(/\b\d[\d,]*(?:\.\d+)?\b/g),
-  ).map((match) => Number(match[0].replaceAll(',', '')))
+  const amount = numbers.length > 0 ? numbers[numbers.length - 1] : 0
 
-  if (numericTokens.length >= 2 && numericTokens[0] > 0 && numericTokens[0] <= 500) {
-    const inferredQty = numericTokens[0]
-    const inferredTotal = numericTokens[1]
-    return {
-      quantity: inferredQty,
-      unitPrice: Math.round(inferredTotal / inferredQty),
-      totalAmount: inferredTotal,
-    }
-  }
-
-  const fallbackAmount = numericTokens[0] ?? 0
   return {
-    quantity,
-    unitPrice: quantity > 1 ? Math.round(fallbackAmount / quantity) : fallbackAmount,
-    totalAmount: fallbackAmount,
+    quantity: 1,
+    unitPrice: amount,
+    totalAmount: amount,
   }
 }
 
@@ -287,17 +305,16 @@ function extractDescription(
   transactionType: VoiceTransactionType,
   paymentMethod: VoicePaymentMethod,
 ): string {
-  // Pattern: "<qty> <unit/item> (of <item>)" e.g. "5 bags of rice", "3 items", "10 bags Basmati Rice"
-  const itemPhraseMatch = text.match(
-    /\b\d+\s+((?:bags?|boxes?|cartons?|items?|pieces?|pcs|kg|litres?|liters?|units?|packets?|bottles?|tins?)(?:\s+of)?(?:\s+[A-Za-z][A-Za-z0-9-]*){0,3}?)(?=\s*(?:,|;|\.|\b(?:to|from|for|at|on|via|through|by)\b|$))/i,
-  )
-  if (itemPhraseMatch?.[1]) {
-    const phrase = itemPhraseMatch[1].trim()
-    return phrase.charAt(0).toUpperCase() + phrase.slice(1)
-  }
-
   if (transactionType === 'Payment Received') {
     return `${paymentMethod} payment received`
+  }
+
+  if (transactionType === 'Expense') {
+    return 'Shop expense'
+  }
+
+  if (transactionType === 'Purchase') {
+    return 'Stock purchase'
   }
 
   if (paymentMethod === 'Credit') {
@@ -307,15 +324,15 @@ function extractDescription(
   return text.trim() || 'General shop item'
 }
 
-/**
- * Pure synchronous transcript parser used by the demo VoiceCounterService.
- */
 export function parseVoiceTranscript(
   transcript: string,
 ): VoiceDraftTransaction {
   const normalized = transcript.trim()
+
+  // Keep existing demo preset behavior
   const matchedPreset = DEMO_VOICE_PRESETS.find(
-    (preset) => preset.transcript.toLowerCase() === normalized.toLowerCase(),
+    (preset) =>
+      preset.transcript.toLowerCase() === normalized.toLowerCase(),
   )
 
   if (matchedPreset) {
@@ -324,9 +341,14 @@ export function parseVoiceTranscript(
 
   const customerResult = extractCustomerName(normalized)
   const paymentMethod = detectPaymentMethod(normalized)
-  const transactionType = detectTransactionType(normalized, customerResult)
+  const transactionType = detectTransactionType(
+    normalized,
+    customerResult,
+  )
+
   const { quantity, unitPrice, totalAmount } =
     extractAmountsAndQuantity(normalized)
+
   const description = extractDescription(
     normalized,
     transactionType,
@@ -344,14 +366,17 @@ export function parseVoiceTranscript(
   }
 }
 
-/**
- * Simulated VoiceCounterService for Demo Mode.
- * Replace `parseTranscript` and `submitDemoTransaction` with live speech recognition,
- * AI transaction parsing, and API persistence in production.
- */
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
 export const demoVoiceCounterService: VoiceCounterService = {
-  async parseTranscript(transcript: string): Promise<VoiceDraftTransaction> {
-    await delay(650)
+  async parseTranscript(
+    transcript: string,
+  ): Promise<VoiceDraftTransaction> {
+    await delay(300)
     return parseVoiceTranscript(transcript)
   },
 
@@ -361,6 +386,7 @@ export const demoVoiceCounterService: VoiceCounterService = {
     await delay(250)
 
     const suffix = String(Math.floor(1000 + Math.random() * 9000))
+
     const recordedAt = new Intl.DateTimeFormat('en-IN', {
       day: 'numeric',
       month: 'short',

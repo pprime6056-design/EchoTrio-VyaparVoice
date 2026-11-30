@@ -1,0 +1,907 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261130195138
+Username: DINESH_2007\seerv
+RunAs User: DINESH_2007\seerv
+Configuration Name: 
+Machine: DINESH_2007 (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\seerv\AppData\Local\Programs\Microsoft VS Code\661626d0e7\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 16628
+PSVersion: 5.1.26100.10068
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10068
+BuildVersion: 10.0.26100.10068
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is .\vyaparvoice-final-inspection.txt
+
+--- AUTH ROUTE GUARDS ---
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../../hooks'
+import { resolvePostAuthRedirect } from '../../services'
+
+export function ProtectedRoute() {
+  const { isAuthenticated } = useAuth()
+  const location = useLocation()
+
+  if (!isAuthenticated) {
+    const from = `${location.pathname}${location.search}${location.hash}`
+    return <Navigate to="/login" replace state={{ from }} />
+  }
+
+  return <Outlet />
+}
+
+export function PublicOnlyRoute() {
+  const { isAuthenticated } = useAuth()
+  const location = useLocation()
+
+  if (isAuthenticated) {
+    const redirectPath = resolvePostAuthRedirect(location.state)
+    return <Navigate to={redirectPath} replace />
+  }
+
+  return <Outlet />
+}
+
+--- CUSTOMERS PAGE ---
+import { AlertCircle, Info, Loader2, UserPlus, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  CustomerDetailDrawer,
+  CustomerDirectoryCard,
+  CustomerFormModal,
+  CustomerKpiCards,
+} from '../components/customers'
+import { Badge, Button, Card, CardContent, PageHeader } from '../components/ui'
+import { demoCustomersService } from '../services'
+import type {
+  CustomerFilterStatus,
+  CustomerFormMode,
+  CustomerLedgerEntry,
+  CustomerProfileInput,
+  CustomerRecord,
+  CustomerStatusCounts,
+  CustomersService,
+} from '../types'
+
+export interface CustomersPageProps {
+  service?: CustomersService
+}
+
+function normalizePhoneDigits(value: string): string {
+  return value.replace(/[\s\-+()]/g, '').toLowerCase()
+}
+
+type FormModalState =
+  | { mode: 'add'; customer?: null }
+  | { mode: 'edit'; customer: CustomerRecord }
+  | null
+
+export function CustomersPage({
+  service = demoCustomersService,
+}: CustomersPageProps) {
+  const [customers, setCustomers] = useState<CustomerRecord[]>([])
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState(true)
+  const [customersError, setCustomersError] = useState<string | null>(null)
+
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedStatus, setSelectedStatus] =
+    useState<CustomerFilterStatus>('All')
+
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
+    null,
+  )
+  const [selectedLedgerEntries, setSelectedLedgerEntries] = useState<
+    readonly CustomerLedgerEntry[]
+  >([])
+  const [isLoadingLedger, setIsLoadingLedger] = useState(false)
+  const [ledgerError, setLedgerError] = useState<string | null>(null)
+
+  const [formModalState, setFormModalState] = useState<FormModalState>(null)
+  const [isSubmittingForm, setIsSubmittingForm] = useState(false)
+  const [formSubmitError, setFormSubmitError] = useState<string | null>(null)
+  const [demoNotice, setDemoNotice] = useState<string | null>(null)
+
+  const isMountedRef = useRef(true)
+  const ledgerRequestIdRef = useRef(0)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    const loadInitialCustomers = async () => {
+      try {
+        const loadedCustomers = await service.listCustomers()
+        if (cancelled) return
+        setCustomers(loadedCustomers)
+        setCustomersError(null)
+      } catch (error) {
+        if (cancelled) return
+        setCustomersError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to load customer directory.',
+        )
+      } finally {
+        if (!cancelled) {
+          setIsLoadingCustomers(false)
+        }
+      }
+    }
+
+    void loadInitialCustomers()
+
+    return () => {
+      cancelled = true
+    }
+  }, [service])
+
+  const handleRetryLoadCustomers = async () => {
+    setIsLoadingCustomers(true)
+    setCustomersError(null)
+
+    try {
+      const loadedCustomers = await service.listCustomers()
+      if (!isMountedRef.current) return
+      setCustomers(loadedCustomers)
+    } catch (error) {
+      if (!isMountedRef.current) return
+      setCustomersError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to load customer directory.',
+      )
+    } finally {
+      if (isMountedRef.current) {
+        setIsLoadingCustomers(false)
+      }
+    }
+  }
+
+  const loadLedgerForCustomer = async (customerId: string) => {
+    ledgerRequestIdRef.current += 1
+    const requestId = ledgerRequestIdRef.current
+
+    setIsLoadingLedger(true)
+    setLedgerError(null)
+    setSelectedLedgerEntries([])
+
+    try {
+      const entries = await service.listLedgerEntries(customerId)
+      if (!isMountedRef.current || requestId !== ledgerRequestIdRef.current) {
+        return
+      }
+      setSelectedLedgerEntries(entries)
+    } catch (error) {
+      if (!isMountedRef.current || requestId !== ledgerRequestIdRef.current) {
+        return
+      }
+      setLedgerError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to load ledger entries.',
+      )
+    } finally {
+      if (isMountedRef.current && requestId === ledgerRequestIdRef.current) {
+        setIsLoadingLedger(false)
+      }
+    }
+  }
+
+  const handleSelectCustomer = (customer: CustomerRecord) => {
+    setSelectedCustomerId(customer.id)
+    void loadLedgerForCustomer(customer.id)
+  }
+
+  const handleCloseDrawer = () => {
+    ledgerRequestIdRef.current += 1
+    setSelectedCustomerId(null)
+    setSelectedLedgerEntries([])
+    setIsLoadingLedger(false)
+    setLedgerError(null)
+  }
+
+  const selectedCustomer = useMemo(() => {
+    if (!selectedCustomerId) return null
+    return (
+      customers.find((customer) => customer.id === selectedCustomerId) ?? null
+    )
+  }, [customers, selectedCustomerId])
+
+  const searchMatchedCustomers = useMemo(() => {
+    const trimmedQuery = searchQuery.trim().toLowerCase()
+    if (!trimmedQuery) {
+      return customers
+    }
+
+    const phoneQuery = normalizePhoneDigits(trimmedQuery)
+
+    return customers.filter((customer) => {
+      const nameMatch = customer.name.toLowerCase().includes(trimmedQuery)
+      const phoneMatch =
+        phoneQuery.length > 0 &&
+        normalizePhoneDigits(customer.phone).includes(phoneQuery)
+
+      return nameMatch || phoneMatch
+    })
+  }, [customers, searchQuery])
+
+  const statusCounts = useMemo<CustomerStatusCounts>(() => {
+    return searchMatchedCustomers.reduce<CustomerStatusCounts>(
+      (counts, customer) => {
+        counts.All += 1
+        counts[customer.status] += 1
+        return counts
+      },
+      { All: 0, Overdue: 0, Pending: 0, Settled: 0 },
+    )
+  }, [searchMatchedCustomers])
+
+  const filteredCustomers = useMemo(() => {
+    if (selectedStatus === 'All') {
+      return searchMatchedCustomers
+    }
+    return searchMatchedCustomers.filter(
+      (customer) => customer.status === selectedStatus,
+    )
+  }, [searchMatchedCustomers, selectedStatus])
+
+  const handleResetFilters = () => {
+    setSearchQuery('')
+    setSelectedStatus('All')
+  }
+
+  const handleOpenAddModal = () => {
+    setFormSubmitError(null)
+    setFormModalState({ mode: 'add' })
+  }
+
+  const handleOpenEditModal = (customer: CustomerRecord) => {
+    setFormSubmitError(null)
+    setFormModalState({ mode: 'edit', customer })
+  }
+
+  const handleCloseFormModal = () => {
+    if (isSubmittingForm) return
+    setFormSubmitError(null)
+    setFormModalState(null)
+  }
+
+  const handleFormSubmit = async (values: CustomerProfileInput) => {
+    if (!formModalState || isSubmittingForm) return
+
+    setIsSubmittingForm(true)
+    setFormSubmitError(null)
+
+    try {
+      if (formModalState.mode === 'add') {
+        const created = await service.addCustomer(values)
+        if (!isMountedRef.current) return
+        setCustomers((prev) => [created, ...prev])
+        setDemoNotice(
+          `Added ${created.name} (${created.id}) to temporary in-memory demo state. Changes reset when the page reloads.`,
+        )
+        setFormModalState(null)
+        return
+      }
+
+      const targetId = formModalState.customer.id
+      const updated = await service.updateCustomerProfile(targetId, values)
+      if (!isMountedRef.current) return
+      setCustomers((prev) =>
+        prev.map((customer) =>
+          customer.id === targetId ? updated : customer,
+        ),
+      )
+      setDemoNotice(
+        `Updated profile for ${updated.name} (${updated.id}) in temporary in-memory demo state. Changes reset when the page reloads.`,
+      )
+      setFormModalState(null)
+    } catch (error) {
+      if (!isMountedRef.current) return
+      setFormSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to save customer profile.',
+      )
+    } finally {
+      if (isMountedRef.current) {
+        setIsSubmittingForm(false)
+      }
+    }
+  }
+
+  const activeFormMode: CustomerFormMode = formModalState?.mode ?? 'add'
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Customers"
+        description="Manage party ledgers, credit receivables, and customer profiles (temporary demo data)."
+        badge={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="navy">Party Ledger</Badge>
+            <Badge variant="amber">Demo Mode</Badge>
+          </div>
+        }
+        actions={
+          <Button
+            variant="accent"
+            size="md"
+            disabled={isLoadingCustomers || Boolean(customersError)}
+            onClick={handleOpenAddModal}
+          >
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            <span>Add Customer</span>
+          </Button>
+        }
+      />
+
+      {demoNotice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-900"
+        >
+          <div className="flex items-start gap-2.5">
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+              aria-hidden="true"
+            />
+            <p className="leading-relaxed">{demoNotice}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDemoNotice(null)}
+            aria-label="Dismiss demo notice"
+            className="shrink-0 cursor-pointer rounded p-1 text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {isLoadingCustomers ? (
+        <>
+          <section aria-label="Loading customer summary">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((slot) => (
+                <Card key={slot} className="p-5">
+                  <div className="animate-pulse space-y-3">
+                    <div className="h-3 w-28 rounded bg-surface-muted" />
+                    <div className="h-7 w-24 rounded bg-surface-muted" />
+                    <div className="h-4 w-36 rounded bg-surface-muted" />
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </section>
+
+          <section aria-label="Loading customer directory">
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <Loader2
+                  className="h-7 w-7 animate-spin text-navy-700"
+                  aria-hidden="true"
+                />
+                <p className="mt-3 text-sm font-semibold text-ink-primary">
+                  Loading customer directory...
+                </p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Preparing illustrative party balances via CustomersService.
+                </p>
+              </CardContent>
+            </Card>
+          </section>
+        </>
+      ) : customersError ? (
+        <section aria-label="Customer load error">
+          <Card className="border-rose-200">
+            <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-700">
+                <AlertCircle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h2 className="mt-3 text-base font-semibold text-ink-primary">
+                Unable to load customers
+              </h2>
+              <p className="mt-1 max-w-md text-xs text-ink-secondary">
+                {customersError}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                onClick={() => {
+                  void handleRetryLoadCustomers()
+                }}
+                className="mt-4"
+              >
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        </section>
+      ) : (
+        <>
+          <section aria-label="Customer financial summary">
+            <CustomerKpiCards customers={customers} />
+          </section>
+
+          <section aria-label="Customer directory">
+            <CustomerDirectoryCard
+              customers={filteredCustomers}
+              totalCount={customers.length}
+              searchQuery={searchQuery}
+              selectedStatus={selectedStatus}
+              selectedCustomerId={selectedCustomerId}
+              statusCounts={statusCounts}
+              onSearchChange={setSearchQuery}
+              onStatusChange={setSelectedStatus}
+              onSelectCustomer={handleSelectCustomer}
+              onResetFilters={handleResetFilters}
+            />
+          </section>
+        </>
+      )}
+
+      <CustomerDetailDrawer
+        customer={selectedCustomer}
+        ledgerEntries={selectedLedgerEntries}
+        isLoadingLedger={isLoadingLedger}
+        ledgerError={ledgerError}
+        onRetryLedger={() => {
+          if (selectedCustomerId) {
+            void loadLedgerForCustomer(selectedCustomerId)
+          }
+        }}
+        isChildDialogOpen={formModalState !== null}
+        onEditProfile={handleOpenEditModal}
+        onClose={handleCloseDrawer}
+      />
+
+      <CustomerFormModal
+        isOpen={formModalState !== null}
+        mode={activeFormMode}
+        initialCustomer={
+          formModalState?.mode === 'edit' ? formModalState.customer : null
+        }
+        isSubmitting={isSubmittingForm}
+        submitError={formSubmitError}
+        onClose={handleCloseFormModal}
+        onSubmit={handleFormSubmit}
+      />
+    </div>
+  )
+}
+
+--- TRANSACTION PREVIEW ---
+import { CheckCircle2, FileSpreadsheet, RotateCcw, XCircle } from 'lucide-react'
+import type { FormEvent } from 'react'
+import {
+  VOICE_PAYMENT_METHODS,
+  VOICE_TRANSACTION_TYPES,
+} from '../../data/voiceCounter'
+import { formatINR } from '../../services'
+import type {
+  ConfirmedDemoTransaction,
+  VoiceCounterStatus,
+  VoiceDraftTransaction,
+  VoicePaymentMethod,
+  VoiceTransactionType,
+} from '../../types'
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '../ui'
+
+export interface TransactionPreviewCardProps {
+  draft: VoiceDraftTransaction | null
+  status: VoiceCounterStatus
+  isSubmitting: boolean
+  hasManualEdits?: boolean
+  confirmedTransaction: ConfirmedDemoTransaction | null
+  onUpdateDraft: (updated: VoiceDraftTransaction) => void
+  onConfirm: () => void
+  onCancel: () => void
+  onStartNew: () => void
+}
+
+const INPUT_CLASS =
+  'w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink-primary transition-colors focus:border-navy-700 focus:outline-none focus:ring-2 focus:ring-navy-700/15 disabled:cursor-not-allowed disabled:bg-surface-muted'
+
+export function TransactionPreviewCard({
+  draft,
+  status,
+  isSubmitting,
+  hasManualEdits = false,
+  confirmedTransaction,
+  onUpdateDraft,
+  onConfirm,
+  onCancel,
+  onStartNew,
+}: TransactionPreviewCardProps) {
+  const isProcessing = status === 'processing'
+
+  const handleFieldChange = <K extends keyof VoiceDraftTransaction>(
+    key: K,
+    value: VoiceDraftTransaction[K],
+  ) => {
+    if (!draft) return
+
+    if (key === 'quantity') {
+      const nextQty = Math.max(0, Number(value) || 0)
+      onUpdateDraft({
+        ...draft,
+        quantity: nextQty,
+        totalAmount: Math.round(nextQty * draft.unitPrice),
+      })
+      return
+    }
+
+    if (key === 'unitPrice') {
+      const nextPrice = Math.max(0, Number(value) || 0)
+      onUpdateDraft({
+        ...draft,
+        unitPrice: nextPrice,
+        totalAmount: Math.round(draft.quantity * nextPrice),
+      })
+      return
+    }
+
+    onUpdateDraft({
+      ...draft,
+      [key]: value,
+    })
+  }
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    onConfirm()
+  }
+
+  const canConfirm =
+    Boolean(draft) &&
+    draft!.customerName.trim().length > 0 &&
+    draft!.description.trim().length > 0 &&
+    draft!.totalAmount > 0 &&
+    !isProcessing &&
+    !isSubmitting
+
+  return (
+    <Card className="flex h-full flex-col overflow-hidden">
+      <CardHeader className="flex flex-row items-start justify-between gap-3">
+        <div className="min-w-0">
+          <CardTitle>Transaction Preview</CardTitle>
+          <CardDescription>
+            Review and edit parsed accounting fields before confirming
+          </CardDescription>
+        </div>
+        {draft && !confirmedTransaction ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {hasManualEdits ? (
+              <Badge variant="amber">Edited</Badge>
+            ) : null}
+            <Badge variant="navy" className="font-semibold tabular-nums">
+              {formatINR(draft.totalAmount)}
+            </Badge>
+          </div>
+        ) : null}
+      </CardHeader>
+
+      <CardContent className="flex flex-1 flex-col">
+        {confirmedTransaction ? (
+          <div className="flex flex-1 flex-col justify-between gap-6 rounded-xl border border-emerald-200 bg-emerald-50/50 p-5">
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-bold text-ink-primary">
+                      Demo Transaction Confirmed
+                    </h3>
+                    <Badge variant="emerald">
+                      {confirmedTransaction.referenceId}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink-secondary">
+                    Recorded in demo preview on {confirmedTransaction.recordedAt}.
+                    Not saved to a live database.
+                  </p>
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-1 gap-3 rounded-lg border border-emerald-200/80 bg-surface p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs text-ink-muted">Customer</dt>
+                  <dd className="mt-0.5 font-semibold text-ink-primary">
+                    {confirmedTransaction.draft.customerName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-muted">Transaction Type</dt>
+                  <dd className="mt-0.5 font-medium text-ink-primary">
+                    {confirmedTransaction.draft.transactionType}
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-ink-muted">
+                    Product / Description
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-ink-primary">
+                    {confirmedTransaction.draft.description} (Qty:{' '}
+                    {confirmedTransaction.draft.quantity} Ã—{' '}
+                    {formatINR(confirmedTransaction.draft.unitPrice)})
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-muted">Payment Method</dt>
+                  <dd className="mt-0.5 font-medium text-ink-primary">
+                    {confirmedTransaction.draft.paymentMethod}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-muted">Total Amount</dt>
+                  <dd className="mt-0.5 font-display text-base font-bold text-emerald-700 tabular-nums">
+                    {formatINR(confirmedTransaction.draft.totalAmount)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="flex justify-end">
+              <Button variant="primary" size="md" onClick={onStartNew}>
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>Record Another Entry</span>
+              </Button>
+            </div>
+          </div>
+        ) : !draft ? (
+          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-canvas/60 px-6 py-12 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-navy-50 text-navy-900">
+              <FileSpreadsheet className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h3 className="mt-4 text-sm font-semibold text-ink-primary">
+              {isProcessing
+                ? 'Preparing transaction preview...'
+                : 'Waiting for voice input'}
+            </h3>
+            <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-ink-muted">
+              {isProcessing
+                ? 'Extracting customer name, item details, payment method, and INR totals.'
+                : 'Start and stop simulated recording or select a Demo Voice Sample to populate editable transaction fields.'}
+            </p>
+          </div>
+        ) : (
+          <form
+            onSubmit={handleSubmit}
+            className="flex flex-1 flex-col justify-between gap-6"
+          >
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vc-customer-name"
+                  className="block text-xs font-semibold text-ink-secondary"
+                >
+                  Customer Name
+                </label>
+                <input
+                  id="vc-customer-name"
+                  type="text"
+                  value={draft.customerName}
+                  disabled={isProcessing || isSubmitting}
+                  onChange={(event) =>
+                    handleFieldChange('customerName', event.target.value)
+                  }
+                  placeholder="e.g. Sharma Kirana Store"
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vc-transaction-type"
+                  className="block text-xs font-semibold text-ink-secondary"
+                >
+                  Transaction Type
+                </label>
+                <select
+                  id="vc-transaction-type"
+                  value={draft.transactionType}
+                  disabled={isProcessing || isSubmitting}
+                  onChange={(event) =>
+                    handleFieldChange(
+                      'transactionType',
+                      event.target.value as VoiceTransactionType,
+                    )
+                  }
+                  className={INPUT_CLASS}
+                >
+                  {VOICE_TRANSACTION_TYPES.map((typeOption) => (
+                    <option key={typeOption} value={typeOption}>
+                      {typeOption}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <label
+                  htmlFor="vc-description"
+                  className="block text-xs font-semibold text-ink-secondary"
+                >
+                  Product or Description
+                </label>
+                <input
+                  id="vc-description"
+                  type="text"
+                  value={draft.description}
+                  disabled={isProcessing || isSubmitting}
+                  onChange={(event) =>
+                    handleFieldChange('description', event.target.value)
+                  }
+                  placeholder="e.g. Basmati Rice (25kg Bag)"
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vc-quantity"
+                  className="block text-xs font-semibold text-ink-secondary"
+                >
+                  Quantity
+                </label>
+                <input
+                  id="vc-quantity"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={draft.quantity}
+                  disabled={isProcessing || isSubmitting}
+                  onChange={(event) =>
+                    handleFieldChange('quantity', Number(event.target.value))
+                  }
+                  className={`${INPUT_CLASS} tabular-nums`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vc-unit-price"
+                  className="block text-xs font-semibold text-ink-secondary"
+                >
+                  Unit Price (INR)
+                </label>
+                <input
+                  id="vc-unit-price"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={draft.unitPrice}
+                  disabled={isProcessing || isSubmitting}
+                  onChange={(event) =>
+                    handleFieldChange('unitPrice', Number(event.target.value))
+                  }
+                  className={`${INPUT_CLASS} tabular-nums`}
+                />
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <span className="block text-xs font-semibold text-ink-secondary">
+                  Payment Method
+                </span>
+                <div
+                  role="group"
+                  aria-label="Select payment method"
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                >
+                  {VOICE_PAYMENT_METHODS.map((method: VoicePaymentMethod) => {
+                    const isSelected = draft.paymentMethod === method
+
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        disabled={isProcessing || isSubmitting}
+                        onClick={() =>
+                          handleFieldChange('paymentMethod', method)
+                        }
+                        aria-pressed={isSelected}
+                        className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-700 disabled:cursor-not-allowed disabled:opacity-50 ${
+                          isSelected
+                            ? 'border-navy-900 bg-navy-900 text-white shadow-xs'
+                            : 'border-border bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink-primary'
+                        }`}
+                      >
+                        {method}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="vc-total-amount"
+                    className="block text-xs font-semibold text-ink-secondary"
+                  >
+                    Total Amount (INR)
+                  </label>
+                  <span className="text-xs font-medium text-emerald-700 tabular-nums">
+                    Formatted: {formatINR(draft.totalAmount)}
+                  </span>
+                </div>
+                <input
+                  id="vc-total-amount"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={draft.totalAmount}
+                  disabled={isProcessing || isSubmitting}
+                  onChange={(event) =>
+                    handleFieldChange(
+                      'totalAmount',
+                      Math.max(0, Number(event.target.value) || 0),
+                    )
+                  }
+                  className={`${INPUT_CLASS} font-display text-base font-bold text-navy-900 tabular-nums`}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-2.5 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={isProcessing || isSubmitting}
+                onClick={onCancel}
+                className="w-full sm:w-auto"
+              >
+                <XCircle className="h-4 w-4" aria-hidden="true" />
+                <span>Cancel</span>
+              </Button>
+              <Button
+                type="submit"
+                variant="accent"
+                size="md"
+                disabled={!canConfirm}
+                className="w-full sm:w-auto"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {isSubmitting ? 'Confirming...' : 'Confirm Transaction'}
+                </span>
+              </Button>
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+--- FILE SIZES ---
+
+**********************
+Windows PowerShell transcript end
+End time: 20261130195138
+**********************

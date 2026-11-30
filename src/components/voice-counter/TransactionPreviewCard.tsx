@@ -1,3 +1,4 @@
+
 import { CheckCircle2, FileSpreadsheet, RotateCcw, XCircle } from 'lucide-react'
 import type { FormEvent } from 'react'
 import {
@@ -58,21 +59,25 @@ export function TransactionPreviewCard({
 
     if (key === 'quantity') {
       const nextQty = Math.max(0, Number(value) || 0)
+
       onUpdateDraft({
         ...draft,
         quantity: nextQty,
         totalAmount: Math.round(nextQty * draft.unitPrice),
       })
+
       return
     }
 
     if (key === 'unitPrice') {
       const nextPrice = Math.max(0, Number(value) || 0)
+
       onUpdateDraft({
         ...draft,
         unitPrice: nextPrice,
         totalAmount: Math.round(draft.quantity * nextPrice),
       })
+
       return
     }
 
@@ -101,14 +106,16 @@ export function TransactionPreviewCard({
         <div className="min-w-0">
           <CardTitle>Transaction Preview</CardTitle>
           <CardDescription>
-            Review and edit parsed accounting fields before confirming
+            Review and edit transaction details before saving
           </CardDescription>
         </div>
+
         {draft && !confirmedTransaction ? (
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {hasManualEdits ? (
               <Badge variant="amber">Edited</Badge>
             ) : null}
+
             <Badge variant="navy" className="font-semibold tabular-nums">
               {formatINR(draft.totalAmount)}
             </Badge>
@@ -124,62 +131,91 @@ export function TransactionPreviewCard({
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
                   <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
+
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-bold text-ink-primary">
-                      Demo Transaction Confirmed
+                      Transaction Saved Successfully
                     </h3>
+
                     <Badge variant="emerald">
-                      {confirmedTransaction.referenceId}
+                      Saved
                     </Badge>
                   </div>
+
                   <p className="mt-0.5 text-xs text-ink-secondary">
-                    Recorded in demo preview on {confirmedTransaction.recordedAt}.
-                    Not saved to a live database.
+                    Saved to your shop database on{' '}
+                    {confirmedTransaction.recordedAt}.
+                  </p>
+
+                  <p className="mt-1 break-all text-xs text-ink-muted">
+                    Reference ID: {confirmedTransaction.referenceId}
                   </p>
                 </div>
               </div>
 
               <dl className="grid grid-cols-1 gap-3 rounded-lg border border-emerald-200/80 bg-surface p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs text-ink-muted">Customer</dt>
+                  <dt className="text-xs text-ink-muted">
+                    Customer
+                  </dt>
                   <dd className="mt-0.5 font-semibold text-ink-primary">
-                    {confirmedTransaction.draft.customerName}
+                    {confirmedTransaction.draft.customerName || 'Shop'}
                   </dd>
                 </div>
+
                 <div>
-                  <dt className="text-xs text-ink-muted">Transaction Type</dt>
+                  <dt className="text-xs text-ink-muted">
+                    Transaction Type
+                  </dt>
                   <dd className="mt-0.5 font-medium text-ink-primary">
                     {confirmedTransaction.draft.transactionType}
                   </dd>
                 </div>
+
                 <div className="sm:col-span-2">
                   <dt className="text-xs text-ink-muted">
                     Product / Description
                   </dt>
                   <dd className="mt-0.5 font-medium text-ink-primary">
-                    {confirmedTransaction.draft.description} (Qty:{' '}
-                    {confirmedTransaction.draft.quantity} ×{' '}
+                    {confirmedTransaction.draft.description}
+                    {' '}(Qty: {confirmedTransaction.draft.quantity} ×{' '}
                     {formatINR(confirmedTransaction.draft.unitPrice)})
                   </dd>
                 </div>
+
                 <div>
-                  <dt className="text-xs text-ink-muted">Payment Method</dt>
+                  <dt className="text-xs text-ink-muted">
+                    Payment Method
+                  </dt>
                   <dd className="mt-0.5 font-medium text-ink-primary">
                     {confirmedTransaction.draft.paymentMethod}
                   </dd>
                 </div>
+
                 <div>
-                  <dt className="text-xs text-ink-muted">Total Amount</dt>
+                  <dt className="text-xs text-ink-muted">
+                    Total Amount
+                  </dt>
                   <dd className="mt-0.5 font-display text-base font-bold text-emerald-700 tabular-nums">
                     {formatINR(confirmedTransaction.draft.totalAmount)}
                   </dd>
                 </div>
               </dl>
+
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                <p className="text-xs font-medium text-emerald-800">
+                  Your transaction has been recorded. You can view it in the Transactions page.
+                </p>
+              </div>
             </div>
 
             <div className="flex justify-end">
-              <Button variant="primary" size="md" onClick={onStartNew}>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={onStartNew}
+              >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 <span>Record Another Entry</span>
               </Button>
@@ -190,11 +226,13 @@ export function TransactionPreviewCard({
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-navy-50 text-navy-900">
               <FileSpreadsheet className="h-6 w-6" aria-hidden="true" />
             </div>
+
             <h3 className="mt-4 text-sm font-semibold text-ink-primary">
               {isProcessing
                 ? 'Preparing transaction preview...'
                 : 'Waiting for voice input'}
             </h3>
+
             <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-ink-muted">
               {isProcessing
                 ? 'Extracting customer name, item details, payment method, and INR totals.'
@@ -207,6 +245,7 @@ export function TransactionPreviewCard({
             className="flex flex-1 flex-col justify-between gap-6"
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {/* Customer */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="vc-customer-name"
@@ -214,6 +253,7 @@ export function TransactionPreviewCard({
                 >
                   Customer Name
                 </label>
+
                 <input
                   id="vc-customer-name"
                   type="text"
@@ -227,6 +267,7 @@ export function TransactionPreviewCard({
                 />
               </div>
 
+              {/* Transaction type */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="vc-transaction-type"
@@ -234,6 +275,7 @@ export function TransactionPreviewCard({
                 >
                   Transaction Type
                 </label>
+
                 <select
                   id="vc-transaction-type"
                   value={draft.transactionType}
@@ -254,6 +296,7 @@ export function TransactionPreviewCard({
                 </select>
               </div>
 
+              {/* Description */}
               <div className="space-y-1.5 sm:col-span-2">
                 <label
                   htmlFor="vc-description"
@@ -261,6 +304,7 @@ export function TransactionPreviewCard({
                 >
                   Product or Description
                 </label>
+
                 <input
                   id="vc-description"
                   type="text"
@@ -274,6 +318,7 @@ export function TransactionPreviewCard({
                 />
               </div>
 
+              {/* Quantity */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="vc-quantity"
@@ -281,6 +326,7 @@ export function TransactionPreviewCard({
                 >
                   Quantity
                 </label>
+
                 <input
                   id="vc-quantity"
                   type="number"
@@ -295,6 +341,7 @@ export function TransactionPreviewCard({
                 />
               </div>
 
+              {/* Unit price */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="vc-unit-price"
@@ -302,6 +349,7 @@ export function TransactionPreviewCard({
                 >
                   Unit Price (INR)
                 </label>
+
                 <input
                   id="vc-unit-price"
                   type="number"
@@ -316,10 +364,12 @@ export function TransactionPreviewCard({
                 />
               </div>
 
+              {/* Payment method */}
               <div className="space-y-1.5 sm:col-span-2">
                 <span className="block text-xs font-semibold text-ink-secondary">
                   Payment Method
                 </span>
+
                 <div
                   role="group"
                   aria-label="Select payment method"
@@ -350,6 +400,7 @@ export function TransactionPreviewCard({
                 </div>
               </div>
 
+              {/* Total */}
               <div className="space-y-1.5 sm:col-span-2">
                 <div className="flex items-center justify-between">
                   <label
@@ -358,10 +409,12 @@ export function TransactionPreviewCard({
                   >
                     Total Amount (INR)
                   </label>
+
                   <span className="text-xs font-medium text-emerald-700 tabular-nums">
                     Formatted: {formatINR(draft.totalAmount)}
                   </span>
                 </div>
+
                 <input
                   id="vc-total-amount"
                   type="number"
@@ -380,6 +433,7 @@ export function TransactionPreviewCard({
               </div>
             </div>
 
+            {/* Actions */}
             <div className="flex flex-col-reverse gap-2.5 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end">
               <Button
                 type="button"
@@ -392,6 +446,7 @@ export function TransactionPreviewCard({
                 <XCircle className="h-4 w-4" aria-hidden="true" />
                 <span>Cancel</span>
               </Button>
+
               <Button
                 type="submit"
                 variant="accent"
@@ -401,7 +456,7 @@ export function TransactionPreviewCard({
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {isSubmitting ? 'Confirming...' : 'Confirm Transaction'}
+                  {isSubmitting ? 'Saving Transaction...' : 'Confirm & Save'}
                 </span>
               </Button>
             </div>
