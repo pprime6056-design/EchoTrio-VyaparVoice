@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "vyaparvoice-prod", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--port", "3000", "--strictPort"], "port": 3000 }
+  ]
+}
