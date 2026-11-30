@@ -1,0 +1,136 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261130194835
+Username: DINESH_2007\seerv
+RunAs User: DINESH_2007\seerv
+Configuration Name: 
+Machine: DINESH_2007 (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\seerv\AppData\Local\Programs\Microsoft VS Code\661626d0e7\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 16628
+PSVersion: 5.1.26100.10068
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10068
+BuildVersion: 10.0.26100.10068
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is .\vyaparvoice-integration-inspection.txt
+
+--- APP ENTRY ---
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.tsx'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+import { RouterProvider } from 'react-router-dom'
+import { AuthProvider } from './components/auth'
+import { router } from './routes'
+
+export function App() {
+  return (
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  )
+}
+
+export default App
+
+--- AUTH WIRING ---
+import { createContext } from 'react'
+import type { AuthContextValue } from '../types'
+
+export const AuthContext = createContext<AuthContextValue | null>(null)
+import { useContext } from 'react'
+import type { AuthContextValue } from '../types'
+import { AuthContext } from './authContext'
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext)
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
+  return context
+}
+import { createBrowserRouter } from 'react-router-dom'
+import { ProtectedRoute, PublicOnlyRoute } from '../components/auth'
+import { AppLayout } from '../layouts/AppLayout'
+import {
+  CustomersPage,
+  DashboardPage,
+  LoginPage,
+  NotFoundPage,
+  SettingsPage,
+  SignupPage,
+  TransactionsPage,
+  VoiceCounterPage,
+} from '../pages'
+
+export const router = createBrowserRouter([
+  {
+    element: <PublicOnlyRoute />,
+    children: [
+      {
+        path: '/login',
+        element: <LoginPage />,
+      },
+      {
+        path: '/signup',
+        element: <SignupPage />,
+      },
+    ],
+  },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        path: '/',
+        element: <AppLayout />,
+        children: [
+          {
+            index: true,
+            element: <DashboardPage />,
+          },
+          {
+            path: 'voice-counter',
+            element: <VoiceCounterPage />,
+          },
+          {
+            path: 'customers',
+            element: <CustomersPage />,
+          },
+          {
+            path: 'transactions',
+            element: <TransactionsPage />,
+          },
+          {
+            path: 'settings',
+            element: <SettingsPage />,
+          },
+          {
+            path: '*',
+            element: <NotFoundPage />,
+          },
+        ],
+      },
+    ],
+  },
+])
+
+--- SERVICE USAGE ---
+
+
+--- CUSTOMER PAGE ---
+
+--- VOICE PREVIEW ---
+**********************
+Windows PowerShell transcript end
+End time: 20261130194835
+**********************

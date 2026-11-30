@@ -1,51 +1,237 @@
-import { useCallback, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { AuthContext } from '../../hooks/authContext'
-import { demoAuthService } from '../../services'
-import type { AuthContextValue, AuthService, AuthSession } from '../../types'
+import { supabase } from '../../lib/supabase'
+import type { AuthContextValue, AuthSession } from '../../types'
 
 export interface AuthProviderProps {
   children: ReactNode
-  authService?: AuthService
 }
 
-export function AuthProvider({
-  children,
-  authService = demoAuthService,
-}: AuthProviderProps) {
-  const [session, setSession] = useState<AuthSession | null>(null)
-  const [isBusy, setIsBusy] = useState(false)
+function getDisplayName(user: User): string {
+  const metadataName = user.user_metadata?.full_name
+  if (typeof metadataName === 'string' && metadataName.trim()) {
+    return metadataName.trim()
+  }
+  return user.email ?? 'Shop Owner'
+}
 
-  const enterDemoWorkspace = useCallback(async (): Promise<AuthSession> => {
-    setIsBusy(true)
+export function AuthProvider({ children }: AuthProviderProps) {
+  const [authUser, setAuthUser] = useState<User | null>(null)
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [isBusy, setIsBusy] = useState(true)
+  const workspaceTasks = useRef(new Map<string, Promise<AuthSession>>())
+
+  const loadWorkspace = useCallback(async (user: User): Promise<AuthSession> => {
+    const existingTask = workspaceTasks.current.get(user.id)
+    if (existingTask) return existingTask
+
+    const task = (async (): Promise<AuthSession> => {
+      const { data: membership, error: membershipError } = await supabase
+        .from('shop_members')
+        .select('shop_id')
+        .eq('user_id', user.id)
+        .limit(1)
+        .maybeSingle()
+
+      if (membershipError) throw membershipError
+
+      let shopId = membership?.shop_id as string | undefined
+
+      if (!shopId) {
+        const metadataShopName = user.user_metadata?.shop_name
+        const shopName =
+          typeof metadataShopName === 'string' && metadataShopName.trim()
+            ? metadataShopName.trim()
+            : `${getDisplayName(user)}'s Shop`
+
+        const { data, error } = await supabase.rpc('create_shop', {
+          p_shop_name: shopName,
+        })
+
+        if (error) throw error
+
+        const created = Array.isArray(data) ? data[0] : data
+        shopId = created?.shop_id
+
+        if (!shopId) {
+          throw new Error('Shop creation did not return a shop ID.')
+        }
+      }
+
+      const { data: shop, error: shopError } = await supabase
+        .from('shops')
+        .select('id, name')
+        .eq('id', shopId)
+        .single()
+
+      if (shopError) throw shopError
+
+      return {
+        mode: 'supabase',
+        userId: user.id,
+        email: user.email ?? '',
+        displayName: getDisplayName(user),
+        shopId: shop.id,
+        shopName: shop.name,
+        enteredAt: new Date().toISOString(),
+      }
+    })()
+
+    workspaceTasks.current.set(user.id, task)
+
     try {
-      const nextSession = await authService.enterDemoWorkspace()
-      setSession(nextSession)
-      return nextSession
+      return await task
     } finally {
-      setIsBusy(false)
+      if (workspaceTasks.current.get(user.id) === task) {
+        workspaceTasks.current.delete(user.id)
+      }
     }
-  }, [authService])
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return
+      const nextUser = nextSession?.user ?? null
+      setAuthUser(nextUser)
+      if (!nextUser) {
+        setSession(null)
+        setIsBusy(false)
+      } else {
+        setIsBusy(true)
+      }
+    })
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return
+      if (error) {
+        setSession(null)
+        setIsBusy(false)
+        return
+      }
+      setAuthUser(data.session?.user ?? null)
+      if (!data.session) setIsBusy(false)
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+  if (!authUser) return
+
+  let active = true
+
+    void loadWorkspace(authUser)
+      .then((workspace) => {
+        if (active) setSession(workspace)
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSession(null)
+          console.error('Unable to load shop workspace:', error)
+        }
+      })
+      .finally(() => {
+        if (active) setIsBusy(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [authUser, loadWorkspace])
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<void> => {
+      setIsBusy(true)
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        })
+
+        if (error) throw error
+        if (!data.user) throw new Error('Sign-in did not return a user.')
+
+        setAuthUser(data.user)
+        const workspace = await loadWorkspace(data.user)
+        setSession(workspace)
+      } catch (error) {
+        setSession(null)
+        throw error
+      } finally {
+        setIsBusy(false)
+      }
+    },
+    [loadWorkspace],
+  )
+
+  const signUp = useCallback(
+    async (
+      email: string,
+      password: string,
+      displayName: string,
+      shopName: string,
+    ): Promise<boolean> => {
+      setIsBusy(true)
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: {
+              full_name: displayName.trim(),
+              shop_name: shopName.trim(),
+            },
+          },
+        })
+
+        if (error) throw error
+
+        if (data.session && data.user) {
+          setAuthUser(data.user)
+          const workspace = await loadWorkspace(data.user)
+          setSession(workspace)
+          return true
+        }
+
+        return false
+      } finally {
+        setIsBusy(false)
+      }
+    },
+    [loadWorkspace],
+  )
 
   const signOut = useCallback(async (): Promise<void> => {
     setIsBusy(true)
     try {
-      await authService.signOut()
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
       setSession(null)
+      setAuthUser(null)
     } finally {
       setIsBusy(false)
     }
-  }, [authService])
+  }, [])
 
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       isAuthenticated: session !== null,
       isBusy,
-      enterDemoWorkspace,
+      signIn,
+      signUp,
       signOut,
     }),
-    [session, isBusy, enterDemoWorkspace, signOut],
+    [session, isBusy, signIn, signUp, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

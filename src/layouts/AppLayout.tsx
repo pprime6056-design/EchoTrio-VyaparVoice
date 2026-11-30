@@ -28,6 +28,7 @@ export function AppLayout() {
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         sessionDisplayName={session?.displayName}
+        sessionMode={session?.mode ?? null}
         onExitDemo={() => {
           void handleExitDemo()
         }}

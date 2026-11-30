@@ -1,0 +1,14 @@
+﻿Write-Host "--- TRANSACTION TYPES ---"
+Get-Content src\types\transaction.ts
+
+Write-Host "`n--- TRANSACTION SERVICE ---"
+Get-Content src\services\transactionsService.ts
+
+Write-Host "`n--- TRANSACTION PAGE ---"
+Get-Content src\pages\TransactionsPage.tsx
+
+Write-Host "`n--- VOICE SERVICE ---"
+Get-Content src\services\voiceCounterService.ts
+
+Write-Host "`n--- CUSTOMER SERVICE ---"
+Get-Content src\services\supabaseCustomersService.ts

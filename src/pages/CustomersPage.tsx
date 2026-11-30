@@ -1,4 +1,4 @@
-import { AlertCircle, Info, Loader2, UserPlus, X } from 'lucide-react'
+﻿import { AlertCircle, Info, Loader2, UserPlus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CustomerDetailDrawer,
@@ -8,6 +8,8 @@ import {
 } from '../components/customers'
 import { Badge, Button, Card, CardContent, PageHeader } from '../components/ui'
 import { demoCustomersService } from '../services'
+import { createSupabaseCustomersService } from '../services/supabaseCustomersService'
+import { useAuth } from '../hooks'
 import type {
   CustomerFilterStatus,
   CustomerFormMode,
@@ -31,9 +33,16 @@ type FormModalState =
   | { mode: 'edit'; customer: CustomerRecord }
   | null
 
-export function CustomersPage({
-  service = demoCustomersService,
-}: CustomersPageProps) {
+export function CustomersPage({ service: providedService }: CustomersPageProps) {
+  const { session } = useAuth()
+  const service = useMemo(
+    () =>
+      providedService ??
+      (session?.shopId
+        ? createSupabaseCustomersService(session.shopId)
+        : demoCustomersService),
+    [providedService, session],
+  )
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(true)
   const [customersError, setCustomersError] = useState<string | null>(null)
@@ -239,7 +248,7 @@ export function CustomersPage({
         if (!isMountedRef.current) return
         setCustomers((prev) => [created, ...prev])
         setDemoNotice(
-          `Added ${created.name} (${created.id}) to temporary in-memory demo state. Changes reset when the page reloads.`,
+          `Saved ${created.name} to your shop's customer directory.`,
         )
         setFormModalState(null)
         return
@@ -254,7 +263,7 @@ export function CustomersPage({
         ),
       )
       setDemoNotice(
-        `Updated profile for ${updated.name} (${updated.id}) in temporary in-memory demo state. Changes reset when the page reloads.`,
+        `Updated ${updated.name} in your shop's customer directory.`,
       )
       setFormModalState(null)
     } catch (error) {
@@ -277,11 +286,11 @@ export function CustomersPage({
     <div className="space-y-6">
       <PageHeader
         title="Customers"
-        description="Manage party ledgers, credit receivables, and customer profiles (temporary demo data)."
+        description="Manage your shop's customer profiles, credit receivables, and party ledgers."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="navy">Party Ledger</Badge>
-            <Badge variant="amber">Demo Mode</Badge>
+            {service === demoCustomersService ? <Badge variant="amber">Demo Mode</Badge> : <Badge variant="navy">Live Database</Badge>}
           </div>
         }
         actions={
@@ -348,7 +357,7 @@ export function CustomersPage({
                   Loading customer directory...
                 </p>
                 <p className="mt-1 text-xs text-ink-muted">
-                  Preparing illustrative party balances via CustomersService.
+                  Loading your shop's customer records.
                 </p>
               </CardContent>
             </Card>
@@ -433,3 +442,4 @@ export function CustomersPage({
     </div>
   )
 }
+

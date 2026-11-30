@@ -1,16 +1,16 @@
-export type AuthProviderMode = 'demo'
+﻿export type AuthProviderMode = 'demo' | 'supabase'
 
 export interface AuthSession {
   mode: AuthProviderMode
   displayName: string
   shopName: string
   enteredAt: string
+  userId?: string
+  email?: string
+  shopId?: string
 }
 
-/**
- * Auth service boundary for entering and exiting a workspace session.
- * Replace `demoAuthService` with Dinesh's confirmed auth provider later.
- */
+/** Kept for the existing demo authentication service and tests. */
 export interface AuthService {
   enterDemoWorkspace: () => Promise<AuthSession>
   signOut: () => Promise<void>
@@ -20,6 +20,12 @@ export interface AuthContextValue {
   session: AuthSession | null
   isAuthenticated: boolean
   isBusy: boolean
-  enterDemoWorkspace: () => Promise<AuthSession>
+  signIn: (email: string, password: string) => Promise<void>
+  signUp: (
+    email: string,
+    password: string,
+    displayName: string,
+    shopName: string,
+  ) => Promise<boolean>
   signOut: () => Promise<void>
 }
