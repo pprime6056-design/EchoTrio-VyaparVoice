@@ -1,0 +1,70 @@
+# Proves evaluators can start the app with one command:
+#   docker compose up --build  ->  http://localhost:3000 shows VyaparVoice
+# Runs with NO .env file and NO secrets, exactly like the evaluation.
+name: Docker one-command start
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  docker-compose-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Make sure there is no .env (app must start without keys)
+        run: test ! -f .env
+
+      - name: Start app with docker compose
+        run: docker compose up --build -d
+
+      - name: Wait for http://localhost:3000
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/ > /dev/null; then
+              echo "App is up after $((i * 2))s"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "App did not respond on port 3000"
+          docker compose logs
+          exit 1
+
+      - name: Home page is the VyaparVoice app (not a default server page)
+        run: |
+          html=$(curl -fsS http://localhost:3000/)
+          echo "$html" | grep -q "<title>VyaparVoice" || { echo "$html"; exit 1; }
+          echo "$html" | grep -q 'id="root"'
+          ! echo "$html" | grep -qi "welcome to nginx"
+
+      - name: Client-side routes load the app (SPA fallback)
+        run: |
+          for path in /login /customers /transactions /voice-counter /settings; do
+            curl -fsS "http://localhost:3000$path" | grep -q "<title>VyaparVoice" \
+              || { echo "Route $path failed"; exit 1; }
+            echo "OK $path"
+          done
+
+      - name: JavaScript bundle is served
+        run: |
+          js=$(curl -fsS http://localhost:3000/ | grep -o '/assets/index-[^"]*\.js' | head -1)
+          test -n "$js"
+          curl -fsS "http://localhost:3000$js" -o bundle.js
+          size=$(stat -c%s bundle.js)
+          echo "Bundle $js is $size bytes"
+          test "$size" -gt 100000
+          grep -q "Explore Demo Workspace" bundle.js
+
+      - name: Show container logs
+        if: always()
+        run: docker compose logs
+
+      - name: Stop app
+        if: always()
+        run: docker compose down
